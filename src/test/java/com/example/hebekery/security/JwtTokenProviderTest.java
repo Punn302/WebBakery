@@ -90,4 +90,22 @@ class JwtTokenProviderTest {
         assertTrue(tokenProvider.validateToken(refreshToken));
         assertEquals(username, tokenProvider.getUsernameFromToken(refreshToken));
     }
+
+    @Test
+    @DisplayName("Từ chối JWT_SECRET ngắn hơn 32 bytes (không đệm zero byte)")
+    void generateToken_withShortSecret_shouldThrow() {
+        JwtTokenProvider shortSecretProvider = new JwtTokenProvider("too-short-secret", ACCESS_EXPIRATION_MS, REFRESH_EXPIRATION_MS);
+        User user = new User("u-1", "a@b.com", "pass", "A", "0900000000", "ROLE_USER");
+
+        assertThrows(IllegalStateException.class, () -> shortSecretProvider.generateToken(user));
+    }
+
+    @Test
+    @DisplayName("Từ chối JWT_SECRET rỗng hoặc blank")
+    void generateToken_withBlankSecret_shouldThrow() {
+        JwtTokenProvider blankSecretProvider = new JwtTokenProvider("   ", ACCESS_EXPIRATION_MS, REFRESH_EXPIRATION_MS);
+        User user = new User("u-1", "a@b.com", "pass", "A", "0900000000", "ROLE_USER");
+
+        assertThrows(IllegalStateException.class, () -> blankSecretProvider.generateToken(user));
+    }
 }
