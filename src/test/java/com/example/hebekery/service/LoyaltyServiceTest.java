@@ -41,7 +41,7 @@ class LoyaltyServiceTest {
         profile.setTotalSpent(1500000.0);
 
         when(loyaltyTransactionRepository.findByOrderId("ORD-101")).thenReturn(Collections.emptyList());
-        when(customerProfileRepository.findByUserId("USR-1")).thenReturn(Optional.of(profile));
+        when(customerProfileRepository.findByUserIdWithLock("USR-1")).thenReturn(Optional.of(profile));
 
         Order order = new Order();
         order.setId("ORD-101");
@@ -95,7 +95,7 @@ class LoyaltyServiceTest {
         CustomerProfile profile = new CustomerProfile("PROF-1", "USR-1");
         profile.setLoyaltyPoints(15);
 
-        when(customerProfileRepository.findByUserId("USR-1")).thenReturn(Optional.of(profile));
+        when(customerProfileRepository.findByUserIdWithLock("USR-1")).thenReturn(Optional.of(profile));
 
         loyaltyService.refundPointsForOrder("USR-1", "ORD-104", 10, "Khách đổi ý");
 

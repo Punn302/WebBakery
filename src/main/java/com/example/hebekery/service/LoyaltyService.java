@@ -99,7 +99,8 @@ public class LoyaltyService {
             return order.getPointsEarned();
         }
 
-        CustomerProfile profile = getOrCreateProfile(order.getUserId());
+        CustomerProfile profile = customerProfileRepository.findByUserIdWithLock(order.getUserId())
+                .orElseGet(() -> getOrCreateProfile(order.getUserId()));
         double spendingBase = order.getSubtotal() > 0 ? order.getSubtotal() : order.getTotal();
         double rate = profile.getEarnRate();
         int earnedPoints = (int) Math.floor((spendingBase * rate) / 1000.0);
@@ -130,7 +131,8 @@ public class LoyaltyService {
     public void refundPointsForOrder(String userId, String orderId, int points, String reason) {
         if (points <= 0) return;
 
-        CustomerProfile profile = getOrCreateProfile(userId);
+        CustomerProfile profile = customerProfileRepository.findByUserIdWithLock(userId)
+                .orElseGet(() -> getOrCreateProfile(userId));
         profile.setLoyaltyPoints(profile.getLoyaltyPoints() + points);
         customerProfileRepository.save(profile);
 
