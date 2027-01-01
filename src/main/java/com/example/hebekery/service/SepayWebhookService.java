@@ -134,7 +134,40 @@ public class SepayWebhookService {
                     payload.getContent(),
                     parseTransactionDate(payload.getTransactionDate())
             );
-            paymentTransactionRepository.save(tx);
+            paymentTransactionRepository.saveAndFlush(tx);
+            return true;
+        }
+
+        // 4b. Nếu đơn hàng ĐÃ THANH TOÁN trước đó nhưng nhận thêm giao dịch khác mã referenceCode: cắm cờ kiểm tra hoàn tiền trùng
+        if ("PAID".equalsIgnoreCase(order.getPaymentStatus())) {
+            log.warn("SePay Webhook: Đơn hàng {} đã PAID nhưng nhận thêm giao dịch trùng: {} (mã GD: {})",
+                    order.getId(), amount, referenceCode);
+            order.setAdminNote((order.getAdminNote() != null ? order.getAdminNote() + " | " : "")
+                    + "CẢNH BÁO: Nhận thanh toán trùng " + (amount != null ? Math.round(amount) : 0)
+                    + " VNĐ (Mã GD: " + referenceCode + ") cho đơn hàng ĐÃ PAID. Cần nhân viên đối soát hoàn tiền.");
+            orderRepository.save(order);
+
+            orderStatusHistoryRepository.save(new OrderStatusHistory(
+                    order.getId(),
+                    order.getOrderStatus(),
+                    "DUPLICATE_PAYMENT_RECEIVED",
+                    "Nhận thanh toán trùng " + (amount != null ? Math.round(amount) : 0)
+                            + " VNĐ (Mã GD: " + referenceCode + ") cho đơn hàng đã thanh toán. Cần nhân viên đối soát.",
+                    "SEPAY_WEBHOOK"
+            ));
+
+            PaymentTransaction tx = new PaymentTransaction(
+                    "TX-" + UUID.randomUUID(),
+                    order.getId(),
+                    referenceCode != null && !referenceCode.isBlank() ? referenceCode.trim() : "TX-" + UUID.randomUUID(),
+                    payload.getGateway(),
+                    payload.getAccountNumber(),
+                    amount != null ? amount : 0.0,
+                    payload.getTransferType(),
+                    payload.getContent(),
+                    parseTransactionDate(payload.getTransactionDate())
+            );
+            paymentTransactionRepository.saveAndFlush(tx);
             return true;
         }
 
@@ -165,28 +198,45 @@ public class SepayWebhookService {
                         payload.getContent(),
                         parseTransactionDate(payload.getTransactionDate())
                 );
-                paymentTransactionRepository.save(tx);
+                paymentTransactionRepository.saveAndFlush(tx);
             }
             return false;
         }
 
-        // 6. Cập nhật trạng thái đơn hàng sang PAID và PROCESSING
+        // 6. Cập nhật trạng thái đơn hàng sang PAID và PROCESSING (lưu previousStatus trước khi đổi)
+        String previousStatus = order.getOrderStatus();
+        boolean isOverpaid = amount > (order.getTotal() + 1.0);
+        long overpaidAmount = isOverpaid ? Math.round(amount - order.getTotal()) : 0L;
+
         order.setPaymentStatus("PAID");
         if ("PENDING".equals(order.getOrderStatus()) || "AWAITING_PAYMENT".equals(order.getOrderStatus())) {
             order.setOrderStatus("PROCESSING");
         }
+        if (isOverpaid) {
+            log.warn("SePay Webhook: Đơn hàng {} thanh toán dư {} VNĐ (nhận: {}, tổng đơn: {}, mã GD: {})",
+                    order.getId(), overpaidAmount, amount, order.getTotal(), referenceCode);
+            order.setAdminNote((order.getAdminNote() != null ? order.getAdminNote() + " | " : "")
+                    + "CẢNH BÁO: Thanh toán dư " + overpaidAmount + " VNĐ (nhận "
+                    + Math.round(amount) + " / " + Math.round(order.getTotal())
+                    + " VNĐ, Mã GD: " + referenceCode + "). Cần nhân viên kiểm tra hoàn tiền thừa.");
+        }
         orderRepository.save(order);
 
-        // 7. Ghi log lịch sử trạng thái đơn
+        // 7. Ghi log lịch sử trạng thái đơn với previousStatus chính xác
+        String historyNote = "SePay Webhook xác nhận đã nhận chuyển khoản: " + Math.round(amount)
+                + " VNĐ (Mã GD: " + referenceCode + ")";
+        if (isOverpaid) {
+            historyNote += " — Thanh toán dư " + overpaidAmount + " VNĐ, cần đối soát hoàn tiền thừa.";
+        }
         orderStatusHistoryRepository.save(new OrderStatusHistory(
                 order.getId(),
-                order.getOrderStatus(),
+                previousStatus,
                 "PAID",
-                "SePay Webhook xác nhận đã nhận chuyển khoản: " + Math.round(amount) + " VNĐ (Mã GD: " + referenceCode + ")",
+                historyNote,
                 "SEPAY_WEBHOOK"
         ));
 
-        // 8. Lưu bản ghi PaymentTransaction
+        // 8. Lưu bản ghi PaymentTransaction (saveAndFlush để phát hiện trùng unique constraint ngay trong transaction)
         PaymentTransaction tx = new PaymentTransaction(
                 "TX-" + UUID.randomUUID(),
                 order.getId(),
@@ -198,7 +248,7 @@ public class SepayWebhookService {
                 payload.getContent(),
                 parseTransactionDate(payload.getTransactionDate())
         );
-        paymentTransactionRepository.save(tx);
+        paymentTransactionRepository.saveAndFlush(tx);
 
         // Chú ý: Loyalty points được tích khi đơn hoàn tất/giao hàng (OrderService.markReceived),
         // không cộng tại webhook thanh toán để tránh cộng điểm 2 lần.

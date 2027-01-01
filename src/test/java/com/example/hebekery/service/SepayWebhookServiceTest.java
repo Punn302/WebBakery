@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -98,8 +99,13 @@ class SepayWebhookServiceTest {
         assertEquals("PAID", order.getPaymentStatus());
         assertEquals("PROCESSING", order.getOrderStatus());
         verify(orderRepository).save(order);
-        verify(orderStatusHistoryRepository).save(any(OrderStatusHistory.class));
-        verify(paymentTransactionRepository).save(any(PaymentTransaction.class));
+
+        ArgumentCaptor<OrderStatusHistory> historyCaptor = ArgumentCaptor.forClass(OrderStatusHistory.class);
+        verify(orderStatusHistoryRepository).save(historyCaptor.capture());
+        assertEquals("PENDING", historyCaptor.getValue().getOrderStatus());
+        assertEquals("PAID", historyCaptor.getValue().getPaymentStatus());
+
+        verify(paymentTransactionRepository).saveAndFlush(any(PaymentTransaction.class));
         verify(customerProfileRepository, never()).save(any(CustomerProfile.class));
     }
 
@@ -171,7 +177,7 @@ class SepayWebhookServiceTest {
         assertTrue(order.getAdminNote().contains("CẢNH BÁO: Thanh toán thiếu"));
         verify(orderRepository).save(order);
         verify(orderStatusHistoryRepository).save(any(OrderStatusHistory.class));
-        verify(paymentTransactionRepository).save(any(PaymentTransaction.class));
+        verify(paymentTransactionRepository).saveAndFlush(any(PaymentTransaction.class));
     }
 
     @Test
@@ -200,7 +206,68 @@ class SepayWebhookServiceTest {
         assertNotNull(order.getAdminNote());
         assertTrue(order.getAdminNote().contains("CẢNH BÁO: Nhận thanh toán"));
         verify(orderRepository).save(order);
-        verify(paymentTransactionRepository).save(any(PaymentTransaction.class));
+        verify(paymentTransactionRepository).saveAndFlush(any(PaymentTransaction.class));
+    }
+
+    @Test
+    @DisplayName("processWebhook: Cắm cờ đối soát khi đơn đã PAID nhưng nhận thêm giao dịch khác referenceCode")
+    void processWebhook_alreadyPaid_duplicateDifferentReference() {
+        SepayWebhookPayload payload = new SepayWebhookPayload();
+        payload.setReferenceCode("FT_SECOND_PAY");
+        payload.setTransferType("in");
+        payload.setTransferAmount(250000.0);
+        payload.setContent("HBK-20261105-001");
+
+        Order order = new Order();
+        order.setId("ORD-12345");
+        order.setOrderCode("HBK-20261105-001");
+        order.setTotal(250000.0);
+        order.setOrderStatus("PROCESSING");
+        order.setPaymentStatus("PAID");
+
+        when(paymentTransactionRepository.existsByReferenceCode("FT_SECOND_PAY")).thenReturn(false);
+        when(orderRepository.findByOrderCode("HBK-20261105-001")).thenReturn(Optional.of(order));
+
+        boolean result = sepayWebhookService.processWebhook(payload);
+
+        assertTrue(result);
+        assertEquals("PAID", order.getPaymentStatus());
+        assertNotNull(order.getAdminNote());
+        assertTrue(order.getAdminNote().contains("thanh toán trùng"));
+
+        ArgumentCaptor<OrderStatusHistory> historyCaptor = ArgumentCaptor.forClass(OrderStatusHistory.class);
+        verify(orderStatusHistoryRepository).save(historyCaptor.capture());
+        assertEquals("DUPLICATE_PAYMENT_RECEIVED", historyCaptor.getValue().getPaymentStatus());
+        verify(paymentTransactionRepository).saveAndFlush(any(PaymentTransaction.class));
+    }
+
+    @Test
+    @DisplayName("processWebhook: Vẫn đánh dấu PAID nhưng cắm cờ cảnh báo khi khách chuyển dư tiền")
+    void processWebhook_overpaid_flagsForRefund() {
+        SepayWebhookPayload payload = new SepayWebhookPayload();
+        payload.setReferenceCode("FT_OVERPAID");
+        payload.setTransferType("in");
+        payload.setTransferAmount(300000.0);
+        payload.setContent("HBK-20261105-001");
+
+        Order order = new Order();
+        order.setId("ORD-12345");
+        order.setOrderCode("HBK-20261105-001");
+        order.setTotal(250000.0);
+        order.setOrderStatus("PENDING");
+        order.setPaymentStatus("PENDING");
+
+        when(paymentTransactionRepository.existsByReferenceCode("FT_OVERPAID")).thenReturn(false);
+        when(orderRepository.findByOrderCode("HBK-20261105-001")).thenReturn(Optional.of(order));
+
+        boolean result = sepayWebhookService.processWebhook(payload);
+
+        assertTrue(result);
+        assertEquals("PAID", order.getPaymentStatus());
+        assertEquals("PROCESSING", order.getOrderStatus());
+        assertNotNull(order.getAdminNote());
+        assertTrue(order.getAdminNote().contains("Thanh toán dư 50000"));
+        verify(paymentTransactionRepository).saveAndFlush(any(PaymentTransaction.class));
     }
 
     @Test

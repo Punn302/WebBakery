@@ -9,6 +9,7 @@ import com.example.hebekery.service.SepayWebhookService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -73,6 +74,15 @@ public class SepayWebhookController {
                         Map.of("success", false)
                 ));
             }
+        } catch (DataIntegrityViolationException e) {
+            return ResponseEntity.ok(ApiResponse.success(
+                    "Giao dịch đã được xử lý trước đó (idempotent)",
+                    Map.of(
+                            "success", true,
+                            "duplicate", true,
+                            "referenceCode", payload.getReferenceCode() != null ? payload.getReferenceCode() : ""
+                    )
+            ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(ApiResponse.failure(e.getMessage()));
         } catch (Exception e) {
