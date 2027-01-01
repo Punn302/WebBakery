@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -129,13 +130,31 @@ class ProductBatchServiceTest {
     }
 
     @Test
-    @DisplayName("testGetBatchStats: Tổng hợp số lượng các lô an toàn, cận date, hết hạn")
-    void testGetBatchStats() {
-        ProductBatch b1 = new ProductBatch("B1", "P001", "LOT-01", LocalDate.now().minusDays(10), LocalDate.now().plusDays(80), 20, 20, "ACTIVE", 0.0, null);
-        ProductBatch b2 = new ProductBatch("B2", "P001", "LOT-02", LocalDate.now().minusDays(50), LocalDate.now().plusDays(20), 20, 15, "NEAR_EXPIRY", 30.0, null);
-        ProductBatch b3 = new ProductBatch("B3", "P002", "LOT-03", LocalDate.now().minusDays(90), LocalDate.now().minusDays(5), 10, 5, "EXPIRED", 0.0, null);
+    @DisplayName("testGetActiveFlashSaleBatches: Chỉ truy vấn sản phẩm cần thiết qua findAllById thay vì findAll")
+    void testGetActiveFlashSaleBatches_UsesFindAllById() {
+        ProductBatch b1 = new ProductBatch("B1", "P001", "LOT-01", LocalDate.now().minusDays(45), LocalDate.now().plusDays(20), 20, 10, "NEAR_EXPIRY", 30.0, null);
+        Product p1 = new Product("P001", "Bánh Biscotti", "Banh", "Mo ta", 65000, "url", "badge");
 
-        when(productBatchRepository.findAll()).thenReturn(List.of(b1, b2, b3));
+        when(productBatchRepository.findActiveFlashSaleBatches()).thenReturn(List.of(b1));
+        when(productRepository.findAllById(Set.of("P001"))).thenReturn(List.of(p1));
+
+        List<ProductBatchResponse> result = productBatchService.getActiveFlashSaleBatches();
+
+        assertEquals(1, result.size());
+        assertEquals("Bánh Biscotti", result.get(0).getProductName());
+        verify(productRepository).findAllById(Set.of("P001"));
+        verify(productRepository, never()).findAll();
+    }
+
+    @Test
+    @DisplayName("testGetBatchStats: Tổng hợp số lượng trực tiếp bằng query aggregate trên DB")
+    void testGetBatchStats() {
+        LocalDate expectedExpiredCutoff = LocalDate.now().plusDays(ProductBatchService.EXPIRED_THRESHOLD_DAYS);
+        LocalDate expectedActiveCutoff = LocalDate.now().plusDays(ProductBatchService.NEAR_EXPIRY_THRESHOLD_DAYS + 1L);
+        BatchStatsResponse aggregate = new BatchStatsResponse(3, 1, 1, 1, 1);
+
+        when(productBatchRepository.computeBatchStats(expectedExpiredCutoff, expectedActiveCutoff))
+                .thenReturn(aggregate);
 
         BatchStatsResponse stats = productBatchService.getBatchStats();
 
@@ -144,6 +163,8 @@ class ProductBatchServiceTest {
         assertEquals(1, stats.getActiveBatches());
         assertEquals(1, stats.getNearExpiryBatches());
         assertEquals(1, stats.getExpiredBatches());
-        assertEquals(1, stats.getFlashSaleBatches()); // b2 has discount 30.0%
+        assertEquals(1, stats.getFlashSaleBatches());
+        verify(productBatchRepository).computeBatchStats(expectedExpiredCutoff, expectedActiveCutoff);
+        verify(productBatchRepository, never()).findAll();
     }
 }
