@@ -1,5 +1,6 @@
 package com.example.hebekery.repository;
 
+import com.example.hebekery.dto.BatchStatsResponse;
 import com.example.hebekery.model.ProductBatch;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -45,4 +46,14 @@ public interface ProductBatchRepository extends JpaRepository<ProductBatch, Stri
     List<ProductBatch> findByExpiryDateBeforeAndStatusNot(LocalDate date, String status);
 
     List<ProductBatch> findByExpiryDateBetweenAndStatusNot(LocalDate start, LocalDate end, String status);
+
+    @Query("SELECT new com.example.hebekery.dto.BatchStatsResponse(" +
+           "COUNT(b), " +
+           "COUNT(CASE WHEN b.expiryDate >= :activeCutoff AND (b.status IS NULL OR (UPPER(b.status) <> 'EXPIRED' AND UPPER(b.status) <> 'NEAR_EXPIRY')) THEN 1 ELSE NULL END), " +
+           "COUNT(CASE WHEN b.expiryDate >= :expiredCutoff AND (b.expiryDate < :activeCutoff OR UPPER(b.status) = 'NEAR_EXPIRY') AND (b.status IS NULL OR UPPER(b.status) <> 'EXPIRED') THEN 1 ELSE NULL END), " +
+           "COUNT(CASE WHEN b.expiryDate < :expiredCutoff OR UPPER(b.status) = 'EXPIRED' THEN 1 ELSE NULL END), " +
+           "COUNT(CASE WHEN b.discountPercent > 0 AND b.currentQuantity > 0 AND b.expiryDate >= :expiredCutoff THEN 1 ELSE NULL END)) " +
+           "FROM ProductBatch b")
+    BatchStatsResponse computeBatchStats(@Param("expiredCutoff") LocalDate expiredCutoff,
+                                         @Param("activeCutoff") LocalDate activeCutoff);
 }

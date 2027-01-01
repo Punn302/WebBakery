@@ -3,6 +3,7 @@ package com.example.hebekery.config;
 import com.example.hebekery.security.CustomAccessDeniedHandler;
 import com.example.hebekery.security.JwtAuthenticationEntryPoint;
 import com.example.hebekery.security.JwtAuthenticationFilter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -21,6 +22,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -31,6 +33,9 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final JwtAuthenticationEntryPoint unauthorizedHandler;
     private final CustomAccessDeniedHandler accessDeniedHandler;
+
+    @Value("${cors.allowed-origins:http://localhost:3000,http://localhost:5173,http://localhost}")
+    private String allowedOrigins;
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
                           JwtAuthenticationEntryPoint unauthorizedHandler,
@@ -53,7 +58,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of("*"));
+        List<String> origins = Arrays.stream((allowedOrigins == null ? "" : allowedOrigins).split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With", "Origin"));
         configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
@@ -89,7 +98,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/contact/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/orders/track").permitAll()
-                        .requestMatchers("/api/payment/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payment/sepay/webhook").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/payment/sepay/orders/*/status").permitAll()
                         .requestMatchers("/api/vouchers/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/batches/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/loyalty/tiers").permitAll()

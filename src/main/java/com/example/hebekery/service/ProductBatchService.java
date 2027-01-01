@@ -19,8 +19,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -108,47 +111,38 @@ public class ProductBatchService {
         String cleanStatus = (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) ? status.trim() : null;
 
         Page<ProductBatch> page = productBatchRepository.searchBatches(cleanProd, cleanStatus, pageable);
-        Map<String, Product> productMap = productRepository.findAll().stream()
-                .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
+        Map<String, Product> productMap = loadProductMap(page.getContent());
 
         return page.map(b -> ProductBatchResponse.from(b, productMap.get(b.getProductId())));
     }
 
     public BatchStatsResponse getBatchStats() {
-        List<ProductBatch> all = productBatchRepository.findAll();
         LocalDate now = LocalDate.now();
-
-        long total = all.size();
-        long active = 0;
-        long nearExpiry = 0;
-        long expired = 0;
-        long flashSale = 0;
-
-        for (ProductBatch b : all) {
-            long days = ChronoUnit.DAYS.between(now, b.getExpiryDate());
-            if (days < EXPIRED_THRESHOLD_DAYS || "EXPIRED".equalsIgnoreCase(b.getStatus())) {
-                expired++;
-            } else if (days <= NEAR_EXPIRY_THRESHOLD_DAYS || "NEAR_EXPIRY".equalsIgnoreCase(b.getStatus())) {
-                nearExpiry++;
-            } else {
-                active++;
-            }
-
-            if (b.getDiscountPercent() > 0 && b.getCurrentQuantity() > 0 && days >= EXPIRED_THRESHOLD_DAYS) {
-                flashSale++;
-            }
-        }
-        return new BatchStatsResponse(total, active, nearExpiry, expired, flashSale);
+        LocalDate expiredCutoff = now.plusDays(EXPIRED_THRESHOLD_DAYS);
+        LocalDate activeCutoff = now.plusDays(NEAR_EXPIRY_THRESHOLD_DAYS + 1L);
+        BatchStatsResponse stats = productBatchRepository.computeBatchStats(expiredCutoff, activeCutoff);
+        return stats != null ? stats : new BatchStatsResponse(0, 0, 0, 0, 0);
     }
 
     public List<ProductBatchResponse> getActiveFlashSaleBatches() {
         List<ProductBatch> batches = productBatchRepository.findActiveFlashSaleBatches();
-        Map<String, Product> productMap = productRepository.findAll().stream()
-                .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
+        Map<String, Product> productMap = loadProductMap(batches);
 
         return batches.stream()
                 .map(b -> ProductBatchResponse.from(b, productMap.get(b.getProductId())))
                 .collect(Collectors.toList());
+    }
+
+    private Map<String, Product> loadProductMap(Collection<ProductBatch> batches) {
+        Set<String> productIds = batches.stream()
+                .map(ProductBatch::getProductId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (productIds.isEmpty()) {
+            return Map.of();
+        }
+        return productRepository.findAllById(productIds).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
     }
 
     @Transactional

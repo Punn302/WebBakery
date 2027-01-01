@@ -46,9 +46,7 @@ public class JwtTokenProvider {
         }
         byte[] keyBytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < 32) {
-            byte[] padded = new byte[32];
-            System.arraycopy(keyBytes, 0, padded, 0, keyBytes.length);
-            keyBytes = padded;
+            throw new IllegalStateException("JWT secret key must be at least 32 bytes (256 bits) long");
         }
         return Keys.hmacShaKeyFor(keyBytes);
     }
