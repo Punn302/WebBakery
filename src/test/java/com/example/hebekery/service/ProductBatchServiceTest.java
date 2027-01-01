@@ -93,17 +93,39 @@ class ProductBatchServiceTest {
     }
 
     @Test
-    @DisplayName("testExpireOutdatedBatches: Tự động cập nhật EXPIRED cho các lô hết hạn")
-    void testExpireOutdatedBatches() {
-        ProductBatch b1 = new ProductBatch("B1", "P001", "LOT-OLD", LocalDate.now().minusDays(90), LocalDate.now().minusDays(1), 10, 5, "ACTIVE", 0.0, null);
+    @DisplayName("testDeductBatchStockFEFO_ShortageThrows: Ném IllegalStateException khi tồn kho lô không đủ để trừ toàn bộ")
+    void testDeductBatchStockFEFO_ShortageThrows() {
+        ProductBatch b1 = new ProductBatch("B1", "P001", "LOT-01", LocalDate.now().minusDays(40), LocalDate.now().plusDays(20), 20, 3, "NEAR_EXPIRY", 20.0, null);
+        when(productBatchRepository.findAvailableBatchesFEFOWithLock("P001")).thenReturn(List.of(b1));
 
-        when(productBatchRepository.findByExpiryDateBeforeAndStatusNot(any(LocalDate.class), eq("EXPIRED")))
-                .thenReturn(List.of(b1));
+        assertThrows(IllegalStateException.class, () -> productBatchService.deductBatchStockFEFO("P001", 8));
+    }
+
+    @Test
+    @DisplayName("testDeductBatchStockFEFO_NoBatchesSkips: Không crash khi sản phẩm legacy chưa có lô nào")
+    void testDeductBatchStockFEFO_NoBatchesSkips() {
+        when(productBatchRepository.findAvailableBatchesFEFOWithLock("P-LEGACY")).thenReturn(List.of());
+
+        assertDoesNotThrow(() -> productBatchService.deductBatchStockFEFO("P-LEGACY", 3));
+        verify(productBatchRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("testExpireOutdatedBatches: Tự động cập nhật EXPIRED cho các lô còn dưới 15 ngày HSD và bỏ qua SOLD_OUT")
+    void testExpireOutdatedBatches() {
+        ProductBatch b1 = new ProductBatch("B1", "P001", "LOT-OLD", LocalDate.now().minusDays(90), LocalDate.now().plusDays(10), 10, 5, "NEAR_EXPIRY", 0.0, null);
+        ProductBatch bSoldOut = new ProductBatch("B2", "P001", "LOT-EMPTY", LocalDate.now().minusDays(90), LocalDate.now().plusDays(5), 10, 0, "SOLD_OUT", 0.0, null);
+
+        LocalDate expectedCutoff = LocalDate.now().plusDays(ProductBatchService.EXPIRED_THRESHOLD_DAYS);
+        when(productBatchRepository.findByExpiryDateBeforeAndStatusNot(eq(expectedCutoff), eq("EXPIRED")))
+                .thenReturn(List.of(b1, bSoldOut));
 
         productBatchService.expireOutdatedBatches();
 
         assertEquals("EXPIRED", b1.getStatus());
+        assertEquals("SOLD_OUT", bSoldOut.getStatus());
         verify(productBatchRepository, times(1)).save(b1);
+        verify(productBatchRepository, never()).save(bSoldOut);
     }
 
     @Test

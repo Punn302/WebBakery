@@ -21,11 +21,11 @@ public interface ProductBatchRepository extends JpaRepository<ProductBatch, Stri
 
     List<ProductBatch> findByProductIdOrderByExpiryDateAsc(String productId);
 
-    @Query("SELECT b FROM ProductBatch b WHERE b.productId = :productId AND b.currentQuantity > 0 AND b.status = 'ACTIVE' AND b.expiryDate >= CURRENT_DATE ORDER BY b.expiryDate ASC")
+    @Query("SELECT b FROM ProductBatch b WHERE b.productId = :productId AND b.currentQuantity > 0 AND b.status IN ('ACTIVE', 'NEAR_EXPIRY') AND b.expiryDate >= CURRENT_DATE ORDER BY b.expiryDate ASC")
     List<ProductBatch> findAvailableBatchesFEFO(@Param("productId") String productId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT b FROM ProductBatch b WHERE b.productId = :productId AND b.currentQuantity > 0 AND b.status = 'ACTIVE' AND b.expiryDate >= CURRENT_DATE ORDER BY b.expiryDate ASC")
+    @Query("SELECT b FROM ProductBatch b WHERE b.productId = :productId AND b.currentQuantity > 0 AND b.status IN ('ACTIVE', 'NEAR_EXPIRY') AND b.expiryDate >= CURRENT_DATE ORDER BY b.expiryDate ASC")
     List<ProductBatch> findAvailableBatchesFEFOWithLock(@Param("productId") String productId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

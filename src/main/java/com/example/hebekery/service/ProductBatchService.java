@@ -29,6 +29,8 @@ import java.util.stream.Collectors;
 public class ProductBatchService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductBatchService.class);
+    static final int EXPIRED_THRESHOLD_DAYS = 15;
+    static final int NEAR_EXPIRY_THRESHOLD_DAYS = 30;
 
     private final ProductBatchRepository productBatchRepository;
     private final ProductRepository productRepository;
@@ -57,9 +59,9 @@ public class ProductBatchService {
 
         long days = ChronoUnit.DAYS.between(LocalDate.now(), request.getExpiryDate());
         String initialStatus;
-        if (days < 15) {
+        if (days < EXPIRED_THRESHOLD_DAYS) {
             initialStatus = "EXPIRED";
-        } else if (days <= 30) {
+        } else if (days <= NEAR_EXPIRY_THRESHOLD_DAYS) {
             initialStatus = "NEAR_EXPIRY";
         } else {
             initialStatus = "ACTIVE";
@@ -124,15 +126,15 @@ public class ProductBatchService {
 
         for (ProductBatch b : all) {
             long days = ChronoUnit.DAYS.between(now, b.getExpiryDate());
-            if (days < 15 || "EXPIRED".equalsIgnoreCase(b.getStatus())) {
+            if (days < EXPIRED_THRESHOLD_DAYS || "EXPIRED".equalsIgnoreCase(b.getStatus())) {
                 expired++;
-            } else if (days <= 30 || "NEAR_EXPIRY".equalsIgnoreCase(b.getStatus())) {
+            } else if (days <= NEAR_EXPIRY_THRESHOLD_DAYS || "NEAR_EXPIRY".equalsIgnoreCase(b.getStatus())) {
                 nearExpiry++;
             } else {
                 active++;
             }
 
-            if (b.getDiscountPercent() > 0 && b.getCurrentQuantity() > 0 && days >= 15) {
+            if (b.getDiscountPercent() > 0 && b.getCurrentQuantity() > 0 && days >= EXPIRED_THRESHOLD_DAYS) {
                 flashSale++;
             }
         }
@@ -174,26 +176,38 @@ public class ProductBatchService {
         }
 
         if (remaining > 0) {
-            log.warn("Sản phẩm {} không đủ tồn kho chi tiết theo lô để trừ toàn bộ (thiếu {} cái)", productId, remaining);
+            if (batches.isEmpty()) {
+                log.warn("Sản phẩm {} chưa có lô tồn kho khả dụng để trừ (thiếu {} cái); bỏ qua trừ lô cho sản phẩm legacy/chưa quản lý lô",
+                        productId, remaining);
+            } else {
+                throw new IllegalStateException(
+                        "Không đủ tồn kho theo lô (FEFO) cho sản phẩm " + productId + " (thiếu " + remaining + " cái)"
+                );
+            }
         }
     }
 
     /**
-     * Quét định kỳ lúc 01:00 AM mỗi ngày để tự động chuyển các lô bánh có expiryDate < ngày hiện tại và chưa EXPIRED sang EXPIRED.
+     * Quét định kỳ lúc 01:00 AM mỗi ngày để tự động chuyển các lô bánh còn dưới 15 ngày hạn dùng
+     * (đồng bộ với quy tắc createBatch, getBatchStats và UI Admin) sang EXPIRED, bỏ qua lô đã SOLD_OUT.
      */
     @Scheduled(cron = "0 0 1 * * ?")
     @Transactional
     public void expireOutdatedBatches() {
-        LocalDate today = LocalDate.now();
-        List<ProductBatch> outdatedBatches = productBatchRepository.findByExpiryDateBeforeAndStatusNot(today, "EXPIRED");
+        LocalDate cutoffDate = LocalDate.now().plusDays(EXPIRED_THRESHOLD_DAYS);
+        List<ProductBatch> outdatedBatches = productBatchRepository.findByExpiryDateBeforeAndStatusNot(cutoffDate, "EXPIRED");
         if (!outdatedBatches.isEmpty()) {
-            log.info("Phát hiện {} lô bánh hết hạn sử dụng. Tiến hành cập nhật trạng thái EXPIRED...", outdatedBatches.size());
+            log.info("Phát hiện {} lô bánh dưới ngưỡng {} ngày HSD. Tiến hành cập nhật trạng thái EXPIRED...",
+                    outdatedBatches.size(), EXPIRED_THRESHOLD_DAYS);
             for (ProductBatch batch : outdatedBatches) {
+                if ("SOLD_OUT".equalsIgnoreCase(batch.getStatus())) {
+                    continue;
+                }
                 batch.setStatus("EXPIRED");
                 batch.setUpdatedAt(LocalDateTime.now());
                 productBatchRepository.save(batch);
-                log.info("Lô bánh {} (Sản phẩm: {}) đã hết hạn ngày {}, cập nhật trạng thái EXPIRED",
-                        batch.getBatchCode(), batch.getProductId(), batch.getExpiryDate());
+                log.info("Lô bánh {} (Sản phẩm: {}) có HSD {}, dưới ngưỡng {} ngày, cập nhật trạng thái EXPIRED",
+                        batch.getBatchCode(), batch.getProductId(), batch.getExpiryDate(), EXPIRED_THRESHOLD_DAYS);
             }
         }
     }
