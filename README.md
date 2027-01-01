@@ -1,18 +1,18 @@
 # 🥐 Tiệm Bánh Dinh Dưỡng Hebekery
 
 [![CI/CD Pipeline](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-blue?logo=githubactions)](https://github.com)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.x-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.6-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![Java](https://img.shields.io/badge/Java-17-orange?logo=openjdk)](https://www.oracle.com/java/)
 [![React](https://img.shields.io/badge/React-19-61dafb?logo=react)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?logo=typescript)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-6.x-purple?logo=vite)](https://vitejs.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-3.x-38b2ac?logo=tailwindcss)](https://tailwindcss.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.x-blue?logo=typescript)](https://www.typescriptlang.org/)
+[![Vite](https://img.shields.io/badge/Vite-8.x-purple?logo=vite)](https://vitejs.dev/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4.x-38b2ac?logo=tailwindcss)](https://tailwindcss.com/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20v2-2496ed?logo=docker)](https://www.docker.com/)
 [![Nginx](https://img.shields.io/badge/Nginx-Alpine-green?logo=nginx)](https://nginx.org/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479a1?logo=mysql)](https://www.mysql.com/)
 [![Liquibase](https://img.shields.io/badge/Liquibase-Database%20Migration-red?logo=liquibase)](https://www.liquibase.org/)
 
-Hệ thống thương mại điện tử chuyên cung cấp các dòng bánh, hạt và ngũ cốc dinh dưỡng lành mạnh (Eat Clean, Healthy Bakery, Granola, Biscotti, Bánh ngói Keto). Ứng dụng xây dựng trên kiến trúc Single Page Application với **React 19**, **Spring Boot 3.4 RESTful API**, quản lý cơ sở dữ liệu qua **Liquibase**, tự động hóa thanh toán **VietQR Napas 247 qua SePay**, hệ thống khách hàng thân thiết **Điểm Lành & Thẻ VVIP 4 Hạng**, quản lý hạn sử dụng & lô sản xuất **FEFO**, cùng trọn bộ đóng gói Docker Compose.
+Hệ thống thương mại điện tử chuyên cung cấp các dòng bánh, hạt và ngũ cốc dinh dưỡng lành mạnh (Eat Clean, Healthy Bakery, Granola, Biscotti, Bánh ngói Keto). Ứng dụng xây dựng trên kiến trúc Single Page Application với **React 19**, **Spring Boot 4.0 RESTful API**, quản lý cơ sở dữ liệu qua **Liquibase**, tự động hóa thanh toán **VietQR Napas 247 qua SePay**, hệ thống khách hàng thân thiết **Điểm Lành & Thẻ VVIP 4 Hạng**, quản lý hạn sử dụng & lô sản xuất **FEFO**, cùng trọn bộ đóng gói Docker Compose.
 
 ---
 
@@ -53,7 +53,7 @@ Trải nghiệm mua sắm bánh dinh dưỡng nguyên cám, phân loại danh m�
 Chỉ cần máy bạn đã cài **Docker Desktop**:
 
 ```bash
-# 1. Tạo file cấu hình môi trường từ mẫu
+# 1. Tạo file cấu hình môi trường từ mẫu (bắt buộc điền JWT_SECRET >= 32 bytes; tùy chọn CORS_ALLOWED_ORIGINS)
 cp .env.example .env
 
 # 2. Khởi chạy toàn bộ hệ thống (MySQL, Backend, Frontend, Nginx Gateway)
@@ -70,7 +70,7 @@ Sau khi chạy xong, mở trình duyệt truy cập:
 
 Yêu cầu: **JDK 17+**, **Node.js 22+**, **MySQL 8.0+** (đã tạo database `hebekery`).
 
-**1. Khởi chạy Backend (Spring Boot 3.4)**
+**1. Khởi chạy Backend (Spring Boot 4.0)**
 ```bash
 ./mvnw clean spring-boot:run
 ```
@@ -88,8 +88,8 @@ npm run dev
 
 ## 🛠️ Công nghệ sử dụng
 
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons, React Query, Motion, Vitest.
-- **Backend**: Spring Boot 3.4.x (Java 17), Spring Security 6 (JWT & RBAC), Spring Data JPA, Liquibase Database Migration.
+- **Frontend**: React 19, TypeScript 7, Vite 8, Tailwind CSS 4, Lucide Icons, React Query, Motion, Vitest.
+- **Backend**: Spring Boot 4.0.6 (Java 17), Spring Security (JWT & RBAC), Spring Data JPA, Liquibase Database Migration.
 - **Media CDN**: Cloudinary CDN lưu trữ ảnh sản phẩm chất lượng cao.
 - **Thanh toán & Tích điểm**: VietQR Napas 247, SePay Webhook tự động, Điểm Lành HeBekery.
 - **Quản lý kho**: Thuật toán FEFO (First-Expired, First-Out), cảnh báo 3 cấp độ hạn sử dụng.
@@ -99,7 +99,7 @@ npm run dev
 
 ## 🧪 Kiểm thử tự động (Automated Tests)
 
-- **Backend**: **133/133** JUnit 5 & MockMvc tests Passed (100% `BUILD SUCCESS`).
-- **Frontend**: **29/29** Vitest tests across 9 test suites Passed (100%).
+- **Backend**: **143/143** JUnit 5 & MockMvc tests Passed (100% `BUILD SUCCESS`).
+- **Frontend**: **39/39** Vitest tests across **12 test suites** Passed (100%).
 - **TypeScript**: `npx tsc -b` kiểm tra biên dịch 0 lỗi.
 - **CI/CD**: Tự động kiểm thử qua GitHub Actions trên mỗi lần đẩy mã nguồn.
