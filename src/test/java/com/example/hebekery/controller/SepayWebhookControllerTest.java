@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -69,6 +70,27 @@ class SepayWebhookControllerTest {
         assertNotNull(response.getBody());
         assertFalse(response.getBody().isSuccess());
         verify(sepayWebhookService, never()).processWebhook(any());
+    }
+
+    @Test
+    @DisplayName("handleWebhook: Trả về 200 idempotent khi xảy ra DataIntegrityViolationException do webhook trùng đồng thời")
+    void handleWebhook_concurrentDuplicate_returnsIdempotentOk() {
+        SepayWebhookPayload payload = new SepayWebhookPayload();
+        payload.setReferenceCode("FT_RACE_123");
+
+        when(sepayWebhookService.verifyApiKey("Apikey key")).thenReturn(true);
+        when(sepayWebhookService.processWebhook(payload))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry 'FT_RACE_123'"));
+
+        ResponseEntity<ApiResponse<Map<String, Object>>> response = sepayWebhookController.handleWebhook(
+                "Apikey key",
+                payload
+        );
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().isSuccess());
+        assertEquals(true, response.getBody().getData().get("duplicate"));
     }
 
     @Test
